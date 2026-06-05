@@ -1,0 +1,116 @@
+﻿<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Financial Market Tracker</title>
+    <style>
+        :root { --bg-color: #f0f2f5; --text-color: #1a1a1a; --card-bg: #ffffff; --accent-color: #007BFF; --border-color: #d1d5db; --snippet-color: #555; --date-color: #888; --ticker-bg: #1a1a1a; --ticker-text: #00d084; }
+        [data-theme="dark"] { --bg-color: #121212; --text-color: #e0e0e0; --card-bg: #1e1e1e; --accent-color: #00d084; --border-color: #333; --snippet-color: #b0b0b0; --date-color: #888; --ticker-bg: #000; --ticker-text: #00d084; }
+        body { font-family: 'Segoe UI', sans-serif; max-width: 900px; margin: 0 auto; padding: 20px; background: var(--bg-color); color: var(--text-color); transition: 0.3s; }
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+        h1 { margin: 0; font-size: 1.8em; }
+        .status { text-align: center; color: var(--accent-color); font-weight: bold; margin-bottom: 10px; }
+        .ticker-wrap { width: 100%; overflow: hidden; background: var(--ticker-bg); padding: 10px 0; margin-bottom: 20px; border-radius: 8px; }
+        .ticker { display: inline-block; white-space: nowrap; animation: ticker 30s linear infinite; }
+        .ticker-item { display: inline-block; padding: 0 2rem; font-size: 1.1em; font-weight: bold; color: var(--ticker-text); }
+        @keyframes ticker { 0% { transform: translate3d(100%, 0, 0); } 100% { transform: translate3d(-100%, 0, 0); } }
+        .controls { display: flex; gap: 15px; flex-wrap: wrap; justify-content: center; align-items: center; margin-bottom: 25px; }
+        .market-select, .search-input { padding: 10px 15px; border: 2px solid var(--border-color); border-radius: 8px; font-size: 1em; background: var(--card-bg); color: var(--text-color); outline: none; }
+        .search-input { width: 100%; max-width: 400px; border-radius: 25px; }
+        .theme-toggle { background: var(--card-bg); border: 2px solid var(--border-color); color: var(--text-color); padding: 8px 12px; border-radius: 20px; cursor: pointer; font-size: 1.2em; }
+        .news-feed { display: flex; flex-direction: column; gap: 15px; }
+        .article { background: var(--card-bg); padding: 20px; border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); border-left: 5px solid var(--accent-color); animation: slideIn 0.5s; }
+        .article.hidden { display: none; }
+        .article h3 { margin: 0 0 10px 0; }
+        .article h3 a { text-decoration: none; color: var(--accent-color); }
+        .category-tag { display: inline-block; background: var(--accent-color); color: #121212; padding: 4px 10px; border-radius: 20px; font-size: 0.75em; font-weight: bold; margin-bottom: 8px; text-transform: uppercase; }
+        .article p { color: var(--snippet-color); line-height: 1.5; margin-bottom: 10px; }
+        .article small { color: var(--date-color); font-size: 0.85em; }
+        @keyframes slideIn { from { opacity: 0; transform: translateY(-20px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+    <script src="/socket.io/socket.io.js"></script>
+</head>
+<body>
+    <div class="header">
+        <h1>📈 Financial Market Tracker</h1>
+        <button class="theme-toggle" id="themeToggle">🌙</button>
+    </div>
+    <div class="ticker-wrap"><div class="ticker" id="liveTicker"><span class="ticker-item">Loading Live Markets...</span></div></div>
+    <div class="status" id="status">Connecting...</div>
+    <div class="controls">
+        <select id="marketSelect" class="market-select">
+            <option value="All">All Markets</option>
+            <option value="Global Markets">Global Markets</option>
+            <option value="Stocks">Stocks</option>
+            <option value="Crypto">Crypto</option>
+            <option value="Economy">Economy</option>
+            <option value="Tech Business">Tech Business</option>
+        </select>
+        <input type="text" class="search-input" id="searchInput" placeholder="🔍 Search (e.g., 'Bitcoin', 'Fed')...">
+    </div>
+    <div class="news-feed" id="newsFeed"></div>
+    <script>
+        const socket = io(); 
+        const newsFeed = document.getElementById('newsFeed');
+        const status = document.getElementById('status');
+        const marketSelect = document.getElementById('marketSelect');
+        const searchInput = document.getElementById('searchInput');
+        const themeToggle = document.getElementById('themeToggle');
+        const liveTicker = document.getElementById('liveTicker');
+        let currentFilter = 'All';
+        let currentSearch = '';
+
+        const savedTheme = localStorage.getItem('theme') || 'dark';
+        document.documentElement.setAttribute('data-theme', savedTheme);
+        themeToggle.innerText = savedTheme === 'dark' ? '🌙' : '☀️';
+
+        themeToggle.addEventListener('click', () => {
+            const html = document.documentElement;
+            const newTheme = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+            html.setAttribute('data-theme', newTheme);
+            themeToggle.innerText = newTheme === 'dark' ? '🌙' : '☀️';
+            localStorage.setItem('theme', newTheme);
+        });
+
+        async function updateTicker() {
+            try {
+                const cryptoRes = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,solana&vs_currencies=usd');
+                const cryptoData = await cryptoRes.json();
+                const forexRes = await fetch('https://api.exchangerate-api.com/v4/latest/USD');
+                const forexData = await forexRes.json();
+                liveTicker.innerHTML = `<span class="ticker-item">₿ Bitcoin: $${cryptoData.bitcoin.usd.toLocaleString()}</span>
+                <span class="ticker-item">⟠ Ethereum: $${cryptoData.ethereum.usd.toLocaleString()}</span>
+                <span class="ticker-item">◎ Solana: $${cryptoData.solana.usd.toLocaleString()}</span>
+                <span class="ticker-item">💶 EUR/USD: ${forexData.rates.EUR.toFixed(4)}</span>
+                <span class="ticker-item">₿ Bitcoin: $${cryptoData.bitcoin.usd.toLocaleString()}</span>`;
+            } catch (error) { liveTicker.innerHTML = `<span class="ticker-item">Live market data temporarily unavailable.</span>`; }
+        }
+        updateTicker();
+        setInterval(updateTicker, 60000);
+
+        socket.on('connect', () => { status.innerText = "✅ Live: Connected"; });
+        marketSelect.addEventListener('change', (e) => { currentFilter = e.target.value; applyFilters(); });
+        searchInput.addEventListener('input', (e) => { currentSearch = e.target.value.toLowerCase(); applyFilters(); });
+
+        function applyFilters() {
+            document.querySelectorAll('.article').forEach(article => {
+                const tag = article.querySelector('.category-tag').innerText;
+                const title = article.querySelector('h3 a').innerText.toLowerCase();
+                const snippet = article.querySelector('p').innerText.toLowerCase();
+                const match = (currentFilter === 'All' || tag === currentFilter) && (currentSearch === '' || title.includes(currentSearch) || snippet.includes(currentSearch));
+                article.classList.toggle('hidden', !match);
+            });
+        }
+
+        socket.on('new_article', (data) => {
+            if (currentFilter !== 'All' && data.category !== currentFilter) return;
+            if (currentSearch !== '' && !data.title.toLowerCase().includes(currentSearch) && !(data.snippet || '').toLowerCase().includes(currentSearch)) return;
+            const div = document.createElement('div');
+            div.className = 'article';
+            div.innerHTML = `<span class="category-tag">${data.category}</span><h3><a href="${data.link}" target="_blank">${data.title}</a></h3><p>${(data.snippet || '').replace(/<[^>]*>?/gm, '').substring(0, 150)}...</p><small>🕒 ${new Date(data.pubDate).toLocaleString()}</small>`;
+            newsFeed.prepend(div);
+        });
+    </script>
+</body>
+</html>
