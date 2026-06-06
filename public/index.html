@@ -11,7 +11,7 @@
         .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
         h1 { margin: 0; font-size: 1.8em; }
         .ticker-wrap { width: 100%; overflow: hidden; background: var(--ticker-bg); padding: 10px 0; margin-bottom: 20px; border-radius: 8px; }
-        .ticker { display: inline-block; white-space: nowrap; animation: ticker 30s linear infinite; }
+        .ticker { display: inline-block; white-space: nowrap; animation: ticker 35s linear infinite; }
         .ticker-item { display: inline-block; padding: 0 2rem; font-size: 1.1em; font-weight: bold; color: var(--ticker-text); }
         @keyframes ticker { 0% { transform: translate3d(100%, 0, 0); } 100% { transform: translate3d(-100%, 0, 0); } }
         .controls { display: flex; gap: 15px; flex-wrap: wrap; justify-content: center; align-items: center; margin-bottom: 25px; }
@@ -35,9 +35,7 @@
         <h1>📈 Financial Market Tracker</h1>
         <button class="theme-toggle" id="themeToggle">🌙</button>
     </div>
-    
     <div class="ticker-wrap"><div class="ticker" id="liveTicker"><span class="ticker-item">Loading Live Markets...</span></div></div>
-    
     <div class="controls">
         <select id="marketSelect" class="market-select">
             <option value="All">All Markets</option>
@@ -49,9 +47,7 @@
         </select>
         <input type="text" class="search-input" id="searchInput" placeholder="🔍 Search (e.g., 'Bitcoin', 'Fed')...">
     </div>
-    
     <div class="news-feed" id="newsFeed"></div>
-
     <script>
         const socket = io(); 
         const newsFeed = document.getElementById('newsFeed');
@@ -59,11 +55,9 @@
         const searchInput = document.getElementById('searchInput');
         const themeToggle = document.getElementById('themeToggle');
         const liveTicker = document.getElementById('liveTicker');
-        
         let currentFilter = 'All';
         let currentSearch = '';
 
-        // Dark Mode Logic
         const savedTheme = localStorage.getItem('theme') || 'dark';
         document.documentElement.setAttribute('data-theme', savedTheme);
         themeToggle.innerText = savedTheme === 'dark' ? '🌙' : '☀️';
@@ -76,18 +70,28 @@
             localStorage.setItem('theme', newTheme);
         });
 
-        // Live Ticker Logic
         async function updateTicker() {
             try {
-                const cryptoRes = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,solana&vs_currencies=usd');
+                // Added 'pax-gold' to track real-time Gold prices for free
+                const cryptoRes = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,solana,pax-gold&vs_currencies=usd');
                 const cryptoData = await cryptoRes.json();
                 const forexRes = await fetch('https://api.exchangerate-api.com/v4/latest/USD');
                 const forexData = await forexRes.json();
-                liveTicker.innerHTML = `<span class="ticker-item">₿ Bitcoin: $${cryptoData.bitcoin.usd.toLocaleString()}</span>
-                <span class="ticker-item">⟠ Ethereum: $${cryptoData.ethereum.usd.toLocaleString()}</span>
-                <span class="ticker-item">◎ Solana: $${cryptoData.solana.usd.toLocaleString()}</span>
-                <span class="ticker-item">💶 EUR/USD: ${forexData.rates.EUR.toFixed(4)}</span>
-                <span class="ticker-item">₿ Bitcoin: $${cryptoData.bitcoin.usd.toLocaleString()}</span>`;
+                
+                const btc = cryptoData.bitcoin.usd.toLocaleString();
+                const eth = cryptoData.ethereum.usd.toLocaleString();
+                const sol = cryptoData.solana.usd.toLocaleString();
+                const gold = cryptoData['pax-gold'].usd.toLocaleString();
+                const eur = forexData.rates.EUR.toFixed(4);
+
+                liveTicker.innerHTML = `
+                    <span class="ticker-item">₿ Bitcoin: $${btc}</span>
+                    <span class="ticker-item">⟠ Ethereum: $${eth}</span>
+                    <span class="ticker-item">◎ Solana: $${sol}</span>
+                    <span class="ticker-item">🥇 Gold (PAXG): $${gold}</span>
+                    <span class="ticker-item">💶 EUR/USD: ${eur}</span>
+                    <span class="ticker-item">₿ Bitcoin: $${btc}</span>
+                `;
             } catch (error) { 
                 liveTicker.innerHTML = `<span class="ticker-item">Live market data temporarily unavailable.</span>`; 
             }
@@ -95,7 +99,6 @@
         updateTicker();
         setInterval(updateTicker, 60000);
 
-        // Filter Logic
         marketSelect.addEventListener('change', (e) => { currentFilter = e.target.value; applyFilters(); });
         searchInput.addEventListener('input', (e) => { currentSearch = e.target.value.toLowerCase(); applyFilters(); });
 
@@ -109,7 +112,6 @@
             });
         }
 
-        // Real-time News Logic
         socket.on('new_article', (data) => {
             if (currentFilter !== 'All' && data.category !== currentFilter) return;
             if (currentSearch !== '' && !data.title.toLowerCase().includes(currentSearch) && !(data.snippet || '').toLowerCase().includes(currentSearch)) return;
